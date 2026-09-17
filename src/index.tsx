@@ -14,7 +14,7 @@ import {
   useQuickAccessVisible,
 } from "@decky/ui";
 import { useState, useEffect, useCallback, useRef, CSSProperties, FC } from "react";
-import { FaClock, FaBell, FaTrash } from "react-icons/fa";
+import { FaClock, FaBell, FaTrash, FaChevronDown, FaChevronRight } from "react-icons/fa";
 
 const STORAGE_KEY = "just-clock-settings";
 const ALARMS_KEY = "just-clock-alarms";
@@ -323,6 +323,23 @@ const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove
   );
 };
 
+const Section: FC<{ title: string; defaultOpen?: boolean; children: React.ReactNode }> = ({ title, defaultOpen = false, children }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <PanelSection>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={() => setOpen(!open)}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {open ? <FaChevronDown size={12} /> : <FaChevronRight size={12} />}
+            <span style={{ fontWeight: "bold" }}>{title}</span>
+          </div>
+        </ButtonItem>
+      </PanelSectionRow>
+      {open && children}
+    </PanelSection>
+  );
+};
+
 const Content: FC = () => {
   const s = useSettings();
   const alarms = useAlarms();
@@ -363,7 +380,7 @@ const Content: FC = () => {
 
   return (
     <>
-      <PanelSection title="Clock">
+      <Section title="Clock" defaultOpen={true}>
         <PanelSectionRow>
           <ToggleField label="Show Clock" checked={s.enabled} onChange={v => set("enabled", v)} />
         </PanelSectionRow>
@@ -379,9 +396,9 @@ const Content: FC = () => {
         <PanelSectionRow>
           <ToggleField label="Only Show In-Game" description="Hide clock when not playing a game" checked={s.onlyInGame} onChange={v => set("onlyInGame", v)} />
         </PanelSectionRow>
-      </PanelSection>
+      </Section>
 
-      <PanelSection title="Appearance">
+      <Section title="Appearance">
         <PanelSectionRow>
           <DropdownItem label="Position" rgOptions={POSITIONS} selectedOption={s.positionIdx} onChange={o => set("positionIdx", o.data)} />
         </PanelSectionRow>
@@ -397,18 +414,18 @@ const Content: FC = () => {
         <PanelSectionRow>
           <SliderField label="Font Size" value={s.fontSize} min={10} max={40} step={2} onChange={v => set("fontSize", v)} />
         </PanelSectionRow>
-      </PanelSection>
+      </Section>
 
-      <PanelSection title="Offset">
+      <Section title="Offset">
         <PanelSectionRow>
           <SliderField label="X Offset" value={s.offsetX} min={-200} max={200} step={5} onChange={v => set("offsetX", v)} />
         </PanelSectionRow>
         <PanelSectionRow>
           <SliderField label="Y Offset" value={s.offsetY} min={-200} max={200} step={5} onChange={v => set("offsetY", v)} />
         </PanelSectionRow>
-      </PanelSection>
+      </Section>
 
-      <PanelSection title="Alarms">
+      <Section title={`Alarms (${alarms.length})`}>
         {alarms.map(a => (
           <AlarmItem key={a.id} alarm={a} onRemove={() => removeAlarm(a.id)} />
         ))}
@@ -417,9 +434,9 @@ const Content: FC = () => {
             <Field label="No alarms set" focusable={false} />
           </PanelSectionRow>
         )}
-      </PanelSection>
+      </Section>
 
-      <PanelSection title="New Alarm">
+      <Section title="New Alarm">
         <PanelSectionRow>
           <Field label="Time Preview" focusable={false}>
             <div style={{ fontSize: 20, fontWeight: "bold", textAlign: "center" }}>
@@ -465,9 +482,9 @@ const Content: FC = () => {
             <FaBell /> Add Alarm
           </ButtonItem>
         </PanelSectionRow>
-      </PanelSection>
+      </Section>
 
-      <PanelSection title="Notification">
+      <Section title="Notification">
         <PanelSectionRow>
           <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
         </PanelSectionRow>
@@ -483,7 +500,7 @@ const Content: FC = () => {
             </ButtonItem>
           </PanelSectionRow>
         )}
-      </PanelSection>
+      </Section>
     </>
   );
 };
