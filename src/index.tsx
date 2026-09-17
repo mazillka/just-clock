@@ -76,6 +76,56 @@ const ALARM_SOUNDS = [
   { data: 6, label: "Sound 6" },
 ];
 
+const CARD_COLORS = [
+  { data: 0, label: "Default (Steam)" },
+  { data: 1, label: "Red" },
+  { data: 2, label: "Orange" },
+  { data: 3, label: "Green" },
+  { data: 4, label: "Blue" },
+  { data: 5, label: "Purple" },
+  { data: 6, label: "Dark" },
+];
+
+const CARD_BG_VALUES = [
+  "",
+  "rgba(180, 30, 30, 0.95)",
+  "rgba(200, 100, 0, 0.95)",
+  "rgba(30, 130, 50, 0.95)",
+  "rgba(30, 80, 180, 0.95)",
+  "rgba(120, 40, 180, 0.95)",
+  "rgba(20, 20, 25, 0.95)",
+];
+
+const CARD_TEXT_COLORS = [
+  { data: 0, label: "Default" },
+  { data: 1, label: "White" },
+  { data: 2, label: "Yellow" },
+  { data: 3, label: "Cyan" },
+  { data: 4, label: "Green" },
+];
+
+const CARD_TEXT_VALUES = [
+  "",
+  "#ffffff",
+  "#ffff00",
+  "#00ffff",
+  "#00ff00",
+];
+
+const CARD_SIZES = [
+  { data: 0, label: "Small" },
+  { data: 1, label: "Medium" },
+  { data: 2, label: "Large" },
+  { data: 3, label: "Extra Large" },
+];
+
+const CARD_SIZE_VALUES = [
+  "13px",
+  "16px",
+  "20px",
+  "26px",
+];
+
 interface ClockSettings {
   enabled: boolean;
   positionIdx: number;
@@ -92,6 +142,9 @@ interface ClockSettings {
   alarmDuration: number;
   alarmSound: number;
   alarmPlaySound: boolean;
+  cardColorIdx: number;
+  cardTextIdx: number;
+  cardSizeIdx: number;
 }
 
 const DEFAULTS: ClockSettings = {
@@ -110,6 +163,9 @@ const DEFAULTS: ClockSettings = {
   alarmDuration: 15000,
   alarmSound: 0,
   alarmPlaySound: true,
+  cardColorIdx: 0,
+  cardTextIdx: 0,
+  cardSizeIdx: 1,
 };
 
 interface Alarm {
@@ -239,7 +295,35 @@ function currentHHMM(): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+const TOAST_STYLE_ID = "just-clock-toast-style";
+
+function updateToastStyle() {
+  let el = document.getElementById(TOAST_STYLE_ID) as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = TOAST_STYLE_ID;
+    document.head.appendChild(el);
+  }
+
+  const bg = CARD_BG_VALUES[current.cardColorIdx] || "";
+  const text = CARD_TEXT_VALUES[current.cardTextIdx] || "";
+  const size = CARD_SIZE_VALUES[current.cardSizeIdx] || "16px";
+
+  el.textContent = `
+    .just-clock-toast {
+      ${bg ? `background: ${bg} !important;` : ""}
+      ${text ? `color: ${text} !important;` : ""}
+      font-size: ${size} !important;
+    }
+    .just-clock-toast * {
+      ${text ? `color: ${text} !important;` : ""}
+      font-size: inherit !important;
+    }
+  `;
+}
+
 function fireAlarmToast(alarm: Alarm) {
+  updateToastStyle();
   toaster.toast({
     title: "Alarm",
     body: alarm.label || `Alarm: ${alarm.time}`,
@@ -249,6 +333,7 @@ function fireAlarmToast(alarm: Alarm) {
     playSound: current.alarmPlaySound,
     sound: current.alarmSound,
     showNewIndicator: true,
+    className: "just-clock-toast",
   });
 }
 
@@ -448,6 +533,15 @@ const Content: FC = () => {
           <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
         </PanelSectionRow>
         <PanelSectionRow>
+          <DropdownItem label="Card Color" rgOptions={CARD_COLORS} selectedOption={s.cardColorIdx} onChange={o => set("cardColorIdx", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem label="Text Color" rgOptions={CARD_TEXT_COLORS} selectedOption={s.cardTextIdx} onChange={o => set("cardTextIdx", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem label="Card Size" rgOptions={CARD_SIZES} selectedOption={s.cardSizeIdx} onChange={o => set("cardSizeIdx", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
           <ToggleField label="Play Sound" checked={s.alarmPlaySound} onChange={v => set("alarmPlaySound", v)} />
         </PanelSectionRow>
         <PanelSectionRow>
@@ -473,6 +567,7 @@ export default definePlugin(() => {
     icon: <FaClock />,
     onDismount() {
       routerHook.removeGlobalComponent(GLOBAL_COMPONENT_NAME);
+      document.getElementById(TOAST_STYLE_ID)?.remove();
     },
   };
 });
