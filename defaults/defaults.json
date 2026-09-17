@@ -1,0 +1,11 @@
+{
+  "enabled": "true",
+  "position": "top-right",
+  "color": "#ffffff",
+  "opacity": "100",
+  "offsetX": "0",
+  "offsetY": "0",
+  "use24h": "false",
+  "showSeconds": "true",
+  "fontSize": "16"
+}

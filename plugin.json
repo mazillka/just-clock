@@ -1,0 +1,10 @@
+{
+  "name": "Just Clock",
+  "author": "herbz",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["utility", "overlay"],
+    "description": "An always-visible clock overlay for SteamOS with customizable position, color, and opacity."
+  }
+}
