@@ -7,6 +7,7 @@ import {
   DropdownItem,
   ButtonItem,
   TextField,
+  Field,
   staticClasses,
   findModuleExport,
   Router,
@@ -66,66 +67,6 @@ const ALARM_DURATIONS = [
   { data: 60000, label: "60 seconds" },
 ];
 
-const ALARM_SOUNDS = [
-  { data: 0, label: "Default" },
-  { data: 1, label: "Sound 1" },
-  { data: 2, label: "Sound 2" },
-  { data: 3, label: "Sound 3" },
-  { data: 4, label: "Sound 4" },
-  { data: 5, label: "Sound 5" },
-  { data: 6, label: "Sound 6" },
-];
-
-const CARD_COLORS = [
-  { data: 0, label: "Default (Steam)" },
-  { data: 1, label: "Red" },
-  { data: 2, label: "Orange" },
-  { data: 3, label: "Green" },
-  { data: 4, label: "Blue" },
-  { data: 5, label: "Purple" },
-  { data: 6, label: "Dark" },
-];
-
-const CARD_BG_VALUES = [
-  "",
-  "rgba(180, 30, 30, 0.95)",
-  "rgba(200, 100, 0, 0.95)",
-  "rgba(30, 130, 50, 0.95)",
-  "rgba(30, 80, 180, 0.95)",
-  "rgba(120, 40, 180, 0.95)",
-  "rgba(20, 20, 25, 0.95)",
-];
-
-const CARD_TEXT_COLORS = [
-  { data: 0, label: "Default" },
-  { data: 1, label: "White" },
-  { data: 2, label: "Yellow" },
-  { data: 3, label: "Cyan" },
-  { data: 4, label: "Green" },
-];
-
-const CARD_TEXT_VALUES = [
-  "",
-  "#ffffff",
-  "#ffff00",
-  "#00ffff",
-  "#00ff00",
-];
-
-const CARD_SIZES = [
-  { data: 0, label: "Small" },
-  { data: 1, label: "Medium" },
-  { data: 2, label: "Large" },
-  { data: 3, label: "Extra Large" },
-];
-
-const CARD_SIZE_VALUES = [
-  "13px",
-  "16px",
-  "20px",
-  "26px",
-];
-
 interface ClockSettings {
   enabled: boolean;
   positionIdx: number;
@@ -140,11 +81,6 @@ interface ClockSettings {
   hideWhenQAM: boolean;
   onlyInGame: boolean;
   alarmDuration: number;
-  alarmSound: number;
-  alarmPlaySound: boolean;
-  cardColorIdx: number;
-  cardTextIdx: number;
-  cardSizeIdx: number;
 }
 
 const DEFAULTS: ClockSettings = {
@@ -161,11 +97,6 @@ const DEFAULTS: ClockSettings = {
   hideWhenQAM: false,
   onlyInGame: false,
   alarmDuration: 15000,
-  alarmSound: 0,
-  alarmPlaySound: true,
-  cardColorIdx: 0,
-  cardTextIdx: 0,
-  cardSizeIdx: 1,
 };
 
 interface Alarm {
@@ -174,6 +105,7 @@ interface Alarm {
   label: string;
   enabled: boolean;
   fired: boolean;
+  recurring: boolean;
 }
 
 function loadSettings(): ClockSettings {
@@ -187,7 +119,12 @@ function loadSettings(): ClockSettings {
 function loadAlarms(): Alarm[] {
   try {
     const raw = localStorage.getItem(ALARMS_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      return (JSON.parse(raw) as Alarm[]).map(a => ({
+        ...a,
+        recurring: a.recurring ?? true,
+      }));
+    }
   } catch (_e) { /* ignore */ }
   return [];
 }
@@ -225,7 +162,7 @@ function useAlarms(): Alarm[] {
   return a;
 }
 
-enum UIComposition { Hidden = 0, Notification = 1, Overlay = 2, Opaque = 3, OverlayKeyboard = 4 }
+enum UIComposition { Hidden = 0, Notification = 1 }
 type UseUIComposition = (composition: UIComposition) => void;
 
 const useUIComposition: UseUIComposition = (() => {
@@ -248,39 +185,15 @@ const CompositionHolder: FC = () => {
 
 function positionStyle(idx: number, offsetX: number, offsetY: number): CSSProperties {
   const base: CSSProperties = {};
-
   switch (idx) {
-    case 0: // Top Right
-      base.top = 10 + offsetY;
-      base.right = 10 - offsetX;
-      break;
-    case 1: // Top Left
-      base.top = 10 + offsetY;
-      base.left = 10 + offsetX;
-      break;
-    case 2: // Top Center
-      base.top = 10 + offsetY;
-      base.left = `calc(50% + ${offsetX}px)`;
-      base.transform = "translateX(-50%)";
-      break;
-    case 3: // Bottom Right
-      base.bottom = 10 - offsetY;
-      base.right = 10 - offsetX;
-      break;
-    case 4: // Bottom Left
-      base.bottom = 10 - offsetY;
-      base.left = 10 + offsetX;
-      break;
-    case 5: // Bottom Center
-      base.bottom = 10 - offsetY;
-      base.left = `calc(50% + ${offsetX}px)`;
-      base.transform = "translateX(-50%)";
-      break;
-    default:
-      base.top = 10 + offsetY;
-      base.right = 10 - offsetX;
+    case 0: base.top = 10 + offsetY; base.right = 10 - offsetX; break;
+    case 1: base.top = 10 + offsetY; base.left = 10 + offsetX; break;
+    case 2: base.top = 10 + offsetY; base.left = `calc(50% + ${offsetX}px)`; base.transform = "translateX(-50%)"; break;
+    case 3: base.bottom = 10 - offsetY; base.right = 10 - offsetX; break;
+    case 4: base.bottom = 10 - offsetY; base.left = 10 + offsetX; break;
+    case 5: base.bottom = 10 - offsetY; base.left = `calc(50% + ${offsetX}px)`; base.transform = "translateX(-50%)"; break;
+    default: base.top = 10 + offsetY; base.right = 10 - offsetX;
   }
-
   return base;
 }
 
@@ -295,45 +208,19 @@ function currentHHMM(): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
-const TOAST_STYLE_ID = "just-clock-toast-style";
-
-function updateToastStyle() {
-  let el = document.getElementById(TOAST_STYLE_ID) as HTMLStyleElement | null;
-  if (!el) {
-    el = document.createElement("style");
-    el.id = TOAST_STYLE_ID;
-    document.head.appendChild(el);
-  }
-
-  const bg = CARD_BG_VALUES[current.cardColorIdx] || "";
-  const text = CARD_TEXT_VALUES[current.cardTextIdx] || "";
-  const size = CARD_SIZE_VALUES[current.cardSizeIdx] || "16px";
-
-  el.textContent = `
-    .just-clock-toast {
-      ${bg ? `background: ${bg} !important;` : ""}
-      ${text ? `color: ${text} !important;` : ""}
-      font-size: ${size} !important;
-    }
-    .just-clock-toast * {
-      ${text ? `color: ${text} !important;` : ""}
-      font-size: inherit !important;
-    }
-  `;
+function padTwo(n: number): string {
+  return String(n).padStart(2, "0");
 }
 
 function fireAlarmToast(alarm: Alarm) {
-  updateToastStyle();
   toaster.toast({
     title: "Alarm",
     body: alarm.label || `Alarm: ${alarm.time}`,
     icon: <FaBell />,
     duration: current.alarmDuration,
     critical: true,
-    playSound: current.alarmPlaySound,
-    sound: current.alarmSound,
+    playSound: true,
     showNewIndicator: true,
-    className: "just-clock-toast",
   });
 }
 
@@ -358,6 +245,9 @@ const ClockOverlay: FC = () => {
         currentAlarms.forEach(alarm => {
           if (alarm.enabled && !alarm.fired && alarm.time === hhmm) {
             alarm.fired = true;
+            if (!alarm.recurring) {
+              alarm.enabled = false;
+            }
             saveAlarms([...currentAlarms]);
             alarmListeners.forEach(l => l([...currentAlarms]));
             fireAlarmToast(alarm);
@@ -406,14 +296,20 @@ const ClockOverlay: FC = () => {
 };
 
 const AlarmItem: FC<{ alarm: Alarm }> = ({ alarm }) => {
+  const desc = alarm.fired
+    ? (alarm.recurring ? "Fired today" : "Fired (once)")
+    : (alarm.recurring ? "Recurring" : "Once");
+
   return (
     <PanelSectionRow>
       <ToggleField
         label={`${alarm.time} ${alarm.label ? "- " + alarm.label : ""}`}
-        description={alarm.fired ? "Fired today" : undefined}
+        description={desc}
         checked={alarm.enabled}
         onChange={v => {
-          updateAlarms(currentAlarms.map(a => a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a));
+          updateAlarms(currentAlarms.map(a =>
+            a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a
+          ));
         }}
       />
     </PanelSectionRow>
@@ -423,19 +319,28 @@ const AlarmItem: FC<{ alarm: Alarm }> = ({ alarm }) => {
 const Content: FC = () => {
   const s = useSettings();
   const alarms = useAlarms();
-  const [newTime, setNewTime] = useState("12:00");
+  const [newHour, setNewHour] = useState(12);
+  const [newMinute, setNewMinute] = useState(0);
   const [newLabel, setNewLabel] = useState("");
+  const [newRecurring, setNewRecurring] = useState(true);
 
   const set = useCallback(<K extends keyof ClockSettings>(key: K, val: ClockSettings[K]) => {
     updateSettings({ ...current, [key]: val });
   }, []);
 
   const addAlarm = useCallback(() => {
-    if (!/^\d{2}:\d{2}$/.test(newTime)) return;
-    const alarm: Alarm = { id: Date.now().toString(), time: newTime, label: newLabel, enabled: true, fired: false };
+    const time = `${padTwo(newHour)}:${padTwo(newMinute)}`;
+    const alarm: Alarm = {
+      id: Date.now().toString(),
+      time,
+      label: newLabel,
+      enabled: true,
+      fired: false,
+      recurring: newRecurring,
+    };
     updateAlarms([...currentAlarms, alarm]);
     setNewLabel("");
-  }, [newTime, newLabel]);
+  }, [newHour, newMinute, newLabel, newRecurring]);
 
   const removeAlarm = useCallback((id: string) => {
     updateAlarms(currentAlarms.filter(a => a.id !== id));
@@ -446,7 +351,7 @@ const Content: FC = () => {
   }, []);
 
   const testAlarm = useCallback(() => {
-    fireAlarmToast({ id: "test", time: currentHHMM(), label: "Test Alarm", enabled: true, fired: false });
+    fireAlarmToast({ id: "test", time: currentHHMM(), label: "Test Alarm", enabled: true, fired: false, recurring: true });
   }, []);
 
   return (
@@ -508,15 +413,63 @@ const Content: FC = () => {
             </div>
           </div>
         ))}
+      </PanelSection>
+
+      <PanelSection title="New Alarm">
         <PanelSectionRow>
-          <TextField label="Time (HH:MM)" value={newTime} onChange={e => setNewTime(e.target.value)} />
+          <Field label="Time Preview" focusable={false}>
+            <div style={{ fontSize: 20, fontWeight: "bold", textAlign: "center" }}>
+              {padTwo(newHour)}:{padTwo(newMinute)}
+            </div>
+          </Field>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <SliderField
+            label="Hour"
+            value={newHour}
+            min={0}
+            max={23}
+            step={1}
+            showValue={true}
+            onChange={v => setNewHour(v)}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <SliderField
+            label="Minute"
+            value={newMinute}
+            min={0}
+            max={59}
+            step={1}
+            showValue={true}
+            onChange={v => setNewMinute(v)}
+          />
         </PanelSectionRow>
         <PanelSectionRow>
           <TextField label="Label (optional)" value={newLabel} onChange={e => setNewLabel(e.target.value)} />
         </PanelSectionRow>
         <PanelSectionRow>
+          <ToggleField
+            label="Recurring"
+            description={newRecurring ? "Repeats daily" : "Fires once then disables"}
+            checked={newRecurring}
+            onChange={v => setNewRecurring(v)}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
           <ButtonItem layout="below" onClick={addAlarm}>
             <FaBell /> Add Alarm
+          </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="Notification">
+        <PanelSectionRow>
+          <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={testAlarm}>
+            <FaBell /> Test Notification
           </ButtonItem>
         </PanelSectionRow>
         {alarms.length > 0 && (
@@ -526,32 +479,6 @@ const Content: FC = () => {
             </ButtonItem>
           </PanelSectionRow>
         )}
-      </PanelSection>
-
-      <PanelSection title="Notification Style">
-        <PanelSectionRow>
-          <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <DropdownItem label="Card Color" rgOptions={CARD_COLORS} selectedOption={s.cardColorIdx} onChange={o => set("cardColorIdx", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <DropdownItem label="Text Color" rgOptions={CARD_TEXT_COLORS} selectedOption={s.cardTextIdx} onChange={o => set("cardTextIdx", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <DropdownItem label="Card Size" rgOptions={CARD_SIZES} selectedOption={s.cardSizeIdx} onChange={o => set("cardSizeIdx", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Play Sound" checked={s.alarmPlaySound} onChange={v => set("alarmPlaySound", v)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <DropdownItem label="Sound Type" rgOptions={ALARM_SOUNDS} selectedOption={s.alarmSound} onChange={o => set("alarmSound", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={testAlarm}>
-            <FaBell /> Test Notification
-          </ButtonItem>
-        </PanelSectionRow>
       </PanelSection>
     </>
   );
@@ -567,7 +494,6 @@ export default definePlugin(() => {
     icon: <FaClock />,
     onDismount() {
       routerHook.removeGlobalComponent(GLOBAL_COMPONENT_NAME);
-      document.getElementById(TOAST_STYLE_ID)?.remove();
     },
   };
 });
