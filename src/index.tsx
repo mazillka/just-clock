@@ -58,6 +58,24 @@ const FONT_VALUES = [
   "'Arial Rounded MT Bold', 'Nunito', sans-serif",
 ];
 
+const ALARM_DURATIONS = [
+  { data: 5000, label: "5 seconds" },
+  { data: 10000, label: "10 seconds" },
+  { data: 15000, label: "15 seconds" },
+  { data: 30000, label: "30 seconds" },
+  { data: 60000, label: "60 seconds" },
+];
+
+const ALARM_SOUNDS = [
+  { data: 0, label: "Default" },
+  { data: 1, label: "Sound 1" },
+  { data: 2, label: "Sound 2" },
+  { data: 3, label: "Sound 3" },
+  { data: 4, label: "Sound 4" },
+  { data: 5, label: "Sound 5" },
+  { data: 6, label: "Sound 6" },
+];
+
 interface ClockSettings {
   enabled: boolean;
   positionIdx: number;
@@ -71,6 +89,9 @@ interface ClockSettings {
   fontIdx: number;
   hideWhenQAM: boolean;
   onlyInGame: boolean;
+  alarmDuration: number;
+  alarmSound: number;
+  alarmPlaySound: boolean;
 }
 
 const DEFAULTS: ClockSettings = {
@@ -86,6 +107,9 @@ const DEFAULTS: ClockSettings = {
   fontIdx: 0,
   hideWhenQAM: false,
   onlyInGame: false,
+  alarmDuration: 15000,
+  alarmSound: 0,
+  alarmPlaySound: true,
 };
 
 interface Alarm {
@@ -220,9 +244,10 @@ function fireAlarmToast(alarm: Alarm) {
     title: "Alarm",
     body: alarm.label || `Alarm: ${alarm.time}`,
     icon: <FaBell />,
-    duration: 15000,
+    duration: current.alarmDuration,
     critical: true,
-    playSound: true,
+    playSound: current.alarmPlaySound,
+    sound: current.alarmSound,
     showNewIndicator: true,
   });
 }
@@ -409,11 +434,6 @@ const Content: FC = () => {
             <FaBell /> Add Alarm
           </ButtonItem>
         </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={testAlarm}>
-            <FaBell /> Test Alarm
-          </ButtonItem>
-        </PanelSectionRow>
         {alarms.length > 0 && (
           <PanelSectionRow>
             <ButtonItem layout="below" onClick={clearAlarms}>
@@ -421,6 +441,23 @@ const Content: FC = () => {
             </ButtonItem>
           </PanelSectionRow>
         )}
+      </PanelSection>
+
+      <PanelSection title="Notification Style">
+        <PanelSectionRow>
+          <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Play Sound" checked={s.alarmPlaySound} onChange={v => set("alarmPlaySound", v)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem label="Sound Type" rgOptions={ALARM_SOUNDS} selectedOption={s.alarmSound} onChange={o => set("alarmSound", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={testAlarm}>
+            <FaBell /> Test Notification
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
     </>
   );
