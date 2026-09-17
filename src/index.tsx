@@ -59,14 +59,6 @@ const FONT_VALUES = [
   "'Arial Rounded MT Bold', 'Nunito', sans-serif",
 ];
 
-const ALARM_DURATIONS = [
-  { data: 5000, label: "5 seconds" },
-  { data: 10000, label: "10 seconds" },
-  { data: 15000, label: "15 seconds" },
-  { data: 30000, label: "30 seconds" },
-  { data: 60000, label: "60 seconds" },
-];
-
 interface ClockSettings {
   enabled: boolean;
   positionIdx: number;
@@ -80,7 +72,6 @@ interface ClockSettings {
   fontIdx: number;
   hideWhenQAM: boolean;
   onlyInGame: boolean;
-  alarmDuration: number;
 }
 
 const DEFAULTS: ClockSettings = {
@@ -96,7 +87,6 @@ const DEFAULTS: ClockSettings = {
   fontIdx: 0,
   hideWhenQAM: false,
   onlyInGame: false,
-  alarmDuration: 15000,
 };
 
 interface Alarm {
@@ -217,7 +207,7 @@ function fireAlarmToast(alarm: Alarm) {
     title: "Alarm",
     body: alarm.label || `Alarm: ${alarm.time}`,
     icon: <FaBell />,
-    duration: current.alarmDuration,
+    duration: 10000,
     critical: true,
     playSound: true,
     showNewIndicator: true,
@@ -315,6 +305,18 @@ const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove
         />
       </PanelSectionRow>
       <PanelSectionRow>
+        <ToggleField
+          label="Recurring"
+          description={alarm.recurring ? "Repeats daily" : "Fires once then disables"}
+          checked={alarm.recurring}
+          onChange={v => {
+            updateAlarms(currentAlarms.map(a =>
+              a.id === alarm.id ? { ...a, recurring: v } : a
+            ));
+          }}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
         <ButtonItem layout="below" onClick={onRemove}>
           <FaTrash /> Delete
         </ButtonItem>
@@ -374,10 +376,6 @@ const Content: FC = () => {
     updateAlarms([]);
   }, []);
 
-  const testAlarm = useCallback(() => {
-    fireAlarmToast({ id: "test", time: currentHHMM(), label: "Test Alarm", enabled: true, fired: false, recurring: true });
-  }, []);
-
   return (
     <>
       <Section title="Clock" defaultOpen={true}>
@@ -398,7 +396,7 @@ const Content: FC = () => {
         </PanelSectionRow>
       </Section>
 
-      <Section title="Appearance">
+      <Section title="Clock Appearance">
         <PanelSectionRow>
           <DropdownItem label="Position" rgOptions={POSITIONS} selectedOption={s.positionIdx} onChange={o => set("positionIdx", o.data)} />
         </PanelSectionRow>
@@ -414,9 +412,6 @@ const Content: FC = () => {
         <PanelSectionRow>
           <SliderField label="Font Size" value={s.fontSize} min={10} max={40} step={2} onChange={v => set("fontSize", v)} />
         </PanelSectionRow>
-      </Section>
-
-      <Section title="Offset">
         <PanelSectionRow>
           <SliderField label="X Offset" value={s.offsetX} min={-200} max={200} step={5} onChange={v => set("offsetX", v)} />
         </PanelSectionRow>
@@ -484,23 +479,15 @@ const Content: FC = () => {
         </PanelSectionRow>
       </Section>
 
-      <Section title="Notification">
-        <PanelSectionRow>
-          <DropdownItem label="Duration" rgOptions={ALARM_DURATIONS} selectedOption={s.alarmDuration} onChange={o => set("alarmDuration", o.data)} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={testAlarm}>
-            <FaBell /> Test Notification
-          </ButtonItem>
-        </PanelSectionRow>
-        {alarms.length > 0 && (
+      {alarms.length > 0 && (
+        <PanelSection>
           <PanelSectionRow>
             <ButtonItem layout="below" onClick={clearAlarms}>
               <FaTrash /> Clear All Alarms
             </ButtonItem>
           </PanelSectionRow>
-        )}
-      </Section>
+        </PanelSection>
+      )}
     </>
   );
 };
