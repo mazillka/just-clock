@@ -171,48 +171,34 @@ function positionStyle(idx: number, offsetX: number, offsetY: number): CSSProper
 
   switch (idx) {
     case 0: // Top Right
-      base.top = 10;
-      base.right = 10;
-      base.marginRight = -offsetX;
-      base.marginTop = offsetY;
+      base.top = 10 + offsetY;
+      base.right = 10 - offsetX;
       break;
     case 1: // Top Left
-      base.top = 10;
-      base.left = 10;
-      base.marginLeft = offsetX;
-      base.marginTop = offsetY;
+      base.top = 10 + offsetY;
+      base.left = 10 + offsetX;
       break;
     case 2: // Top Center
-      base.top = 10;
-      base.left = "50%";
+      base.top = 10 + offsetY;
+      base.left = `calc(50% + ${offsetX}px)`;
       base.transform = "translateX(-50%)";
-      base.marginLeft = offsetX;
-      base.marginTop = offsetY;
       break;
     case 3: // Bottom Right
-      base.bottom = 10;
-      base.right = 10;
-      base.marginRight = -offsetX;
-      base.marginBottom = -offsetY;
+      base.bottom = 10 - offsetY;
+      base.right = 10 - offsetX;
       break;
     case 4: // Bottom Left
-      base.bottom = 10;
-      base.left = 10;
-      base.marginLeft = offsetX;
-      base.marginBottom = -offsetY;
+      base.bottom = 10 - offsetY;
+      base.left = 10 + offsetX;
       break;
     case 5: // Bottom Center
-      base.bottom = 10;
-      base.left = "50%";
+      base.bottom = 10 - offsetY;
+      base.left = `calc(50% + ${offsetX}px)`;
       base.transform = "translateX(-50%)";
-      base.marginLeft = offsetX;
-      base.marginBottom = -offsetY;
       break;
     default:
-      base.top = 10;
-      base.right = 10;
-      base.marginRight = -offsetX;
-      base.marginTop = offsetY;
+      base.top = 10 + offsetY;
+      base.right = 10 - offsetX;
   }
 
   return base;
@@ -249,7 +235,8 @@ const ClockOverlay: FC = () => {
   const lastAlarmCheck = useRef("");
 
   const isGameRunning = !!Router?.MainRunningApp;
-  const hidden = !s.enabled || (s.hideWhenQAM && qamVisible) || (s.onlyInGame && !isGameRunning);
+  const hidden = !s.enabled || (s.onlyInGame && !isGameRunning);
+  const dimmed = s.hideWhenQAM && qamVisible;
 
   useEffect(() => {
     const tick = () => {
@@ -290,7 +277,8 @@ const ClockOverlay: FC = () => {
     ...positionStyle(s.positionIdx, s.offsetX, s.offsetY),
     zIndex: 2147483647,
     color: COLOR_VALUES[s.colorIdx] ?? "#ffffff",
-    opacity: s.opacity / 100,
+    opacity: dimmed ? Math.min(s.opacity / 100, 0.15) : s.opacity / 100,
+    transition: "opacity 0.3s ease",
     fontSize: s.fontSize,
     fontFamily: FONT_VALUES[s.fontIdx] ?? FONT_VALUES[0],
     fontWeight: "bold",
@@ -364,7 +352,7 @@ const Content: FC = () => {
           <ToggleField label="Show Seconds" checked={s.showSeconds} onChange={v => set("showSeconds", v)} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ToggleField label="Hide When Menu Open" description="Hide clock when Quick Access Menu is shown" checked={s.hideWhenQAM} onChange={v => set("hideWhenQAM", v)} />
+          <ToggleField label="Dim When Menu Open" description="Fade clock when Quick Access Menu is shown" checked={s.hideWhenQAM} onChange={v => set("hideWhenQAM", v)} />
         </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField label="Only Show In-Game" description="Hide clock when not playing a game" checked={s.onlyInGame} onChange={v => set("onlyInGame", v)} />
