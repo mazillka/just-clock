@@ -285,17 +285,20 @@ const ClockOverlay: FC = () => {
   );
 };
 
+const ALARM_MODES = [
+  { data: 0, label: "Recurring" },
+  { data: 1, label: "Once" },
+];
+
 const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove }) => {
-  const desc = alarm.fired
-    ? (alarm.recurring ? "Fired today" : "Fired (once)")
-    : (alarm.recurring ? "Recurring" : "Once");
+  const status = alarm.fired ? (alarm.recurring ? " (fired today)" : " (done)") : "";
 
   return (
     <>
       <PanelSectionRow>
         <ToggleField
-          label={`${alarm.time} ${alarm.label ? "- " + alarm.label : ""}`}
-          description={desc}
+          label={`${alarm.time}${alarm.label ? " - " + alarm.label : ""}`}
+          description={`${alarm.recurring ? "Daily" : "Once"}${status}`}
           checked={alarm.enabled}
           onChange={v => {
             updateAlarms(currentAlarms.map(a =>
@@ -305,21 +308,25 @@ const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <ToggleField
-          label="Recurring"
-          description={alarm.recurring ? "Repeats daily" : "Fires once then disables"}
-          checked={alarm.recurring}
-          onChange={v => {
-            updateAlarms(currentAlarms.map(a =>
-              a.id === alarm.id ? { ...a, recurring: v } : a
-            ));
-          }}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem layout="below" onClick={onRemove}>
-          <FaTrash /> Delete
-        </ButtonItem>
+        <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <DropdownItem
+              label="Mode"
+              rgOptions={ALARM_MODES}
+              selectedOption={alarm.recurring ? 0 : 1}
+              onChange={o => {
+                updateAlarms(currentAlarms.map(a =>
+                  a.id === alarm.id ? { ...a, recurring: o.data === 0 } : a
+                ));
+              }}
+            />
+          </div>
+          <div>
+            <ButtonItem layout="below" onClick={onRemove}>
+              <FaTrash />
+            </ButtonItem>
+          </div>
+        </div>
       </PanelSectionRow>
     </>
   );
