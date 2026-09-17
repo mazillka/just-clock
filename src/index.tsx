@@ -295,24 +295,31 @@ const ClockOverlay: FC = () => {
   );
 };
 
-const AlarmItem: FC<{ alarm: Alarm }> = ({ alarm }) => {
+const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove }) => {
   const desc = alarm.fired
     ? (alarm.recurring ? "Fired today" : "Fired (once)")
     : (alarm.recurring ? "Recurring" : "Once");
 
   return (
-    <PanelSectionRow>
-      <ToggleField
-        label={`${alarm.time} ${alarm.label ? "- " + alarm.label : ""}`}
-        description={desc}
-        checked={alarm.enabled}
-        onChange={v => {
-          updateAlarms(currentAlarms.map(a =>
-            a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a
-          ));
-        }}
-      />
-    </PanelSectionRow>
+    <>
+      <PanelSectionRow>
+        <ToggleField
+          label={`${alarm.time} ${alarm.label ? "- " + alarm.label : ""}`}
+          description={desc}
+          checked={alarm.enabled}
+          onChange={v => {
+            updateAlarms(currentAlarms.map(a =>
+              a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a
+            ));
+          }}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={onRemove}>
+          <FaTrash /> Delete
+        </ButtonItem>
+      </PanelSectionRow>
+    </>
   );
 };
 
@@ -403,16 +410,13 @@ const Content: FC = () => {
 
       <PanelSection title="Alarms">
         {alarms.map(a => (
-          <div key={a.id} style={{ display: "flex", alignItems: "center" }}>
-            <div style={{ flex: 1 }}><AlarmItem alarm={a} /></div>
-            <div
-              style={{ padding: "8px", cursor: "pointer", color: "#ff4444" }}
-              onClick={() => removeAlarm(a.id)}
-            >
-              <FaTrash size={14} />
-            </div>
-          </div>
+          <AlarmItem key={a.id} alarm={a} onRemove={() => removeAlarm(a.id)} />
         ))}
+        {alarms.length === 0 && (
+          <PanelSectionRow>
+            <Field label="No alarms set" focusable={false} />
+          </PanelSectionRow>
+        )}
       </PanelSection>
 
       <PanelSection title="New Alarm">
