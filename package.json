@@ -1,6 +1,6 @@
 {
   "name": "just-clock",
-  "version": "2.1.1",
+  "version": "1.0.0",
   "description": "An always-visible clock overlay for SteamOS",
   "type": "module",
   "scripts": {

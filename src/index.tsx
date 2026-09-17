@@ -285,13 +285,15 @@ const ClockOverlay: FC = () => {
   );
 };
 
-const ALARM_MODES = [
-  { data: 0, label: "Recurring" },
-  { data: 1, label: "Once" },
-];
-
 const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove }) => {
   const status = alarm.fired ? (alarm.recurring ? " (fired today)" : " (done)") : "";
+  const modeVal = alarm.recurring ? 0 : 1;
+
+  const ACTIONS = [
+    { data: 0, label: "Daily" },
+    { data: 1, label: "Once" },
+    { data: 2, label: "Delete" },
+  ];
 
   return (
     <>
@@ -308,25 +310,19 @@ const AlarmItem: FC<{ alarm: Alarm; onRemove: () => void }> = ({ alarm, onRemove
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <div style={{ display: "flex", gap: 8 }}>
-          <div style={{ flex: 1 }}>
-            <DropdownItem
-              label="Mode"
-              rgOptions={ALARM_MODES}
-              selectedOption={alarm.recurring ? 0 : 1}
-              onChange={o => {
-                updateAlarms(currentAlarms.map(a =>
-                  a.id === alarm.id ? { ...a, recurring: o.data === 0 } : a
-                ));
-              }}
-            />
-          </div>
-          <div>
-            <ButtonItem layout="below" onClick={onRemove}>
-              <FaTrash />
-            </ButtonItem>
-          </div>
-        </div>
+        <DropdownItem
+          rgOptions={ACTIONS}
+          selectedOption={modeVal}
+          onChange={o => {
+            if (o.data === 2) {
+              onRemove();
+            } else {
+              updateAlarms(currentAlarms.map(a =>
+                a.id === alarm.id ? { ...a, recurring: o.data === 0 } : a
+              ));
+            }
+          }}
+        />
       </PanelSectionRow>
     </>
   );
