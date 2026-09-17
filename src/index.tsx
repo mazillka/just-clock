@@ -1,4 +1,4 @@
-import { definePlugin, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
+import { definePlugin, routerHook, toaster } from "@decky/api";
 import {
   PanelSection,
   PanelSectionRow,
@@ -10,6 +10,7 @@ import {
   staticClasses,
   findModuleExport,
   Router,
+  useQuickAccessVisible,
 } from "@decky/ui";
 import { useState, useEffect, useCallback, useRef, CSSProperties, FC } from "react";
 import { FaClock, FaBell, FaTrash } from "react-icons/fa";
@@ -89,7 +90,7 @@ const DEFAULTS: ClockSettings = {
 
 interface Alarm {
   id: string;
-  time: string; // HH:MM
+  time: string;
   label: string;
   enabled: boolean;
   fired: boolean;
@@ -165,15 +166,56 @@ const CompositionHolder: FC = () => {
   return null;
 };
 
-function positionStyle(idx: number): CSSProperties {
+function positionStyle(idx: number, offsetX: number, offsetY: number): CSSProperties {
+  const base: CSSProperties = {};
+
   switch (idx) {
-    case 1: return { top: 10, left: 10 };
-    case 2: return { top: 10, left: "50%", transform: "translateX(-50%)" };
-    case 3: return { bottom: 10, right: 10 };
-    case 4: return { bottom: 10, left: 10 };
-    case 5: return { bottom: 10, left: "50%", transform: "translateX(-50%)" };
-    default: return { top: 10, right: 10 };
+    case 0: // Top Right
+      base.top = 10;
+      base.right = 10;
+      base.marginRight = -offsetX;
+      base.marginTop = offsetY;
+      break;
+    case 1: // Top Left
+      base.top = 10;
+      base.left = 10;
+      base.marginLeft = offsetX;
+      base.marginTop = offsetY;
+      break;
+    case 2: // Top Center
+      base.top = 10;
+      base.left = "50%";
+      base.transform = "translateX(-50%)";
+      base.marginLeft = offsetX;
+      base.marginTop = offsetY;
+      break;
+    case 3: // Bottom Right
+      base.bottom = 10;
+      base.right = 10;
+      base.marginRight = -offsetX;
+      base.marginBottom = -offsetY;
+      break;
+    case 4: // Bottom Left
+      base.bottom = 10;
+      base.left = 10;
+      base.marginLeft = offsetX;
+      base.marginBottom = -offsetY;
+      break;
+    case 5: // Bottom Center
+      base.bottom = 10;
+      base.left = "50%";
+      base.transform = "translateX(-50%)";
+      base.marginLeft = offsetX;
+      base.marginBottom = -offsetY;
+      break;
+    default:
+      base.top = 10;
+      base.right = 10;
+      base.marginRight = -offsetX;
+      base.marginTop = offsetY;
   }
+
+  return base;
 }
 
 function formatTime(use24h: boolean, showSeconds: boolean): string {
@@ -187,9 +229,21 @@ function currentHHMM(): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+function fireAlarmToast(alarm: Alarm) {
+  toaster.toast({
+    title: "Alarm",
+    body: alarm.label || `Alarm: ${alarm.time}`,
+    icon: <FaBell />,
+    duration: 15000,
+    critical: true,
+    playSound: true,
+    showNewIndicator: true,
+  });
+}
+
 const ClockOverlay: FC = () => {
   const s = useSettings();
-  useAlarms(); // subscribe so alarm state triggers re-render
+  useAlarms();
   const qamVisible = useQuickAccessVisible();
   const [time, setTime] = useState(() => formatTime(s.use24h, s.showSeconds));
   const lastAlarmCheck = useRef("");
@@ -198,7 +252,6 @@ const ClockOverlay: FC = () => {
   const hidden = !s.enabled || (s.hideWhenQAM && qamVisible) || (s.onlyInGame && !isGameRunning);
 
   useEffect(() => {
-    if (hidden) return;
     const tick = () => {
       setTime(formatTime(s.use24h, s.showSeconds));
 
@@ -210,7 +263,7 @@ const ClockOverlay: FC = () => {
             alarm.fired = true;
             saveAlarms([...currentAlarms]);
             alarmListeners.forEach(l => l([...currentAlarms]));
-            toaster.toast({ title: "Alarm", body: alarm.label || `Alarm: ${alarm.time}` });
+            fireAlarmToast(alarm);
           }
         });
       }
@@ -218,15 +271,12 @@ const ClockOverlay: FC = () => {
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [hidden, s.use24h, s.showSeconds]);
+  }, [s.use24h, s.showSeconds]);
 
-  // Reset fired flags at midnight
   useEffect(() => {
     const checkReset = () => {
-      const hhmm = currentHHMM();
-      if (hhmm === "00:00") {
-        const reset = currentAlarms.map(a => ({ ...a, fired: false }));
-        updateAlarms(reset);
+      if (currentHHMM() === "00:00") {
+        updateAlarms(currentAlarms.map(a => ({ ...a, fired: false })));
       }
     };
     const id = setInterval(checkReset, 60000);
@@ -237,10 +287,8 @@ const ClockOverlay: FC = () => {
 
   const style: CSSProperties = {
     position: "fixed",
-    ...positionStyle(s.positionIdx),
-    marginLeft: s.offsetX,
-    marginTop: s.offsetY,
-    zIndex: 7001,
+    ...positionStyle(s.positionIdx, s.offsetX, s.offsetY),
+    zIndex: 2147483647,
     color: COLOR_VALUES[s.colorIdx] ?? "#ffffff",
     opacity: s.opacity / 100,
     fontSize: s.fontSize,
@@ -267,8 +315,7 @@ const AlarmItem: FC<{ alarm: Alarm }> = ({ alarm }) => {
         description={alarm.fired ? "Fired today" : undefined}
         checked={alarm.enabled}
         onChange={v => {
-          const next = currentAlarms.map(a => a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a);
-          updateAlarms(next);
+          updateAlarms(currentAlarms.map(a => a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a));
         }}
       />
     </PanelSectionRow>
@@ -298,6 +345,10 @@ const Content: FC = () => {
 
   const clearAlarms = useCallback(() => {
     updateAlarms([]);
+  }, []);
+
+  const testAlarm = useCallback(() => {
+    fireAlarmToast({ id: "test", time: currentHHMM(), label: "Test Alarm", enabled: true, fired: false });
   }, []);
 
   return (
@@ -368,6 +419,11 @@ const Content: FC = () => {
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={addAlarm}>
             <FaBell /> Add Alarm
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={testAlarm}>
+            <FaBell /> Test Alarm
           </ButtonItem>
         </PanelSectionRow>
         {alarms.length > 0 && (
