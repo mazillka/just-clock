@@ -1,17 +1,21 @@
-import { definePlugin, routerHook } from "@decky/api";
+import { definePlugin, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
 import {
   PanelSection,
   PanelSectionRow,
   ToggleField,
   SliderField,
   DropdownItem,
+  ButtonItem,
+  TextField,
   staticClasses,
   findModuleExport,
+  Router,
 } from "@decky/ui";
-import { useState, useEffect, useCallback, CSSProperties, FC } from "react";
-import { FaClock } from "react-icons/fa";
+import { useState, useEffect, useCallback, useRef, CSSProperties, FC } from "react";
+import { FaClock, FaBell, FaTrash } from "react-icons/fa";
 
 const STORAGE_KEY = "just-clock-settings";
+const ALARMS_KEY = "just-clock-alarms";
 const GLOBAL_COMPONENT_NAME = "JustClockOverlay";
 
 const POSITIONS = [
@@ -39,6 +43,20 @@ const COLOR_VALUES = [
   "#ff0000", "#ffff00", "#ff00ff", "#6699ff",
 ];
 
+const FONTS = [
+  { data: 0, label: "Default" },
+  { data: 1, label: "Monospace" },
+  { data: 2, label: "Serif" },
+  { data: 3, label: "Rounded" },
+];
+
+const FONT_VALUES = [
+  "'Motiva Sans', sans-serif",
+  "'Courier New', 'Consolas', monospace",
+  "'Georgia', 'Times New Roman', serif",
+  "'Arial Rounded MT Bold', 'Nunito', sans-serif",
+];
+
 interface ClockSettings {
   enabled: boolean;
   positionIdx: number;
@@ -49,6 +67,9 @@ interface ClockSettings {
   use24h: boolean;
   showSeconds: boolean;
   fontSize: number;
+  fontIdx: number;
+  hideWhenQAM: boolean;
+  onlyInGame: boolean;
 }
 
 const DEFAULTS: ClockSettings = {
@@ -61,7 +82,18 @@ const DEFAULTS: ClockSettings = {
   use24h: false,
   showSeconds: true,
   fontSize: 16,
+  fontIdx: 0,
+  hideWhenQAM: false,
+  onlyInGame: false,
 };
+
+interface Alarm {
+  id: string;
+  time: string; // HH:MM
+  label: string;
+  enabled: boolean;
+  fired: boolean;
+}
 
 function loadSettings(): ClockSettings {
   try {
@@ -71,10 +103,22 @@ function loadSettings(): ClockSettings {
   return { ...DEFAULTS };
 }
 
-// Global components only re-render when the component count changes, so the
-// overlay subscribes to this store instead of being re-registered on change.
+function loadAlarms(): Alarm[] {
+  try {
+    const raw = localStorage.getItem(ALARMS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_e) { /* ignore */ }
+  return [];
+}
+
+function saveAlarms(alarms: Alarm[]) {
+  try { localStorage.setItem(ALARMS_KEY, JSON.stringify(alarms)); } catch (_e) { /* ignore */ }
+}
+
 let current: ClockSettings = loadSettings();
+let currentAlarms: Alarm[] = loadAlarms();
 const listeners = new Set<(s: ClockSettings) => void>();
+const alarmListeners = new Set<(a: Alarm[]) => void>();
 
 function updateSettings(next: ClockSettings) {
   current = next;
@@ -82,32 +126,37 @@ function updateSettings(next: ClockSettings) {
   listeners.forEach(l => l(next));
 }
 
+function updateAlarms(next: Alarm[]) {
+  currentAlarms = next;
+  saveAlarms(next);
+  alarmListeners.forEach(l => l(next));
+}
+
 function useSettings(): ClockSettings {
   const [s, setS] = useState(current);
-  useEffect(() => {
-    listeners.add(setS);
-    return () => { listeners.delete(setS); };
-  }, []);
+  useEffect(() => { listeners.add(setS); return () => { listeners.delete(setS); }; }, []);
   return s;
 }
 
-// Steam only composites its UI over a running game while something holds a
-// minimum composition state; Notification lets input pass through to the game.
+function useAlarms(): Alarm[] {
+  const [a, setA] = useState(currentAlarms);
+  useEffect(() => { alarmListeners.add(setA); return () => { alarmListeners.delete(setA); }; }, []);
+  return a;
+}
+
 enum UIComposition { Hidden = 0, Notification = 1, Overlay = 2, Opaque = 3, OverlayKeyboard = 4 }
 type UseUIComposition = (composition: UIComposition) => void;
 
 const useUIComposition: UseUIComposition = (() => {
   try {
-    const found = findModuleExport((e: any) =>
+    const found = findModuleExport((e: unknown) =>
       typeof e === "function" &&
-      e.toString().includes("AddMinimumCompositionStateRequest") &&
-      e.toString().includes("ChangeMinimumCompositionStateRequest") &&
-      e.toString().includes("RemoveMinimumCompositionStateRequest") &&
-      !e.toString().includes("m_mapCompositionStateRequests")
+      (e as Function).toString().includes("AddMinimumCompositionStateRequest") &&
+      (e as Function).toString().includes("RemoveMinimumCompositionStateRequest") &&
+      !(e as Function).toString().includes("m_mapCompositionStateRequests")
     );
     if (typeof found === "function") return found as UseUIComposition;
   } catch (_e) { /* fall through */ }
-  console.warn("[Just Clock] useUIComposition not found; clock may hide in-game");
   return () => {};
 })();
 
@@ -133,19 +182,58 @@ function formatTime(use24h: boolean, showSeconds: boolean): string {
   return new Date().toLocaleTimeString(undefined, opts);
 }
 
+function currentHHMM(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
 const ClockOverlay: FC = () => {
   const s = useSettings();
+  useAlarms(); // subscribe so alarm state triggers re-render
+  const qamVisible = useQuickAccessVisible();
   const [time, setTime] = useState(() => formatTime(s.use24h, s.showSeconds));
+  const lastAlarmCheck = useRef("");
+
+  const isGameRunning = !!Router?.MainRunningApp;
+  const hidden = !s.enabled || (s.hideWhenQAM && qamVisible) || (s.onlyInGame && !isGameRunning);
 
   useEffect(() => {
-    if (!s.enabled) return;
-    const tick = () => setTime(formatTime(s.use24h, s.showSeconds));
+    if (hidden) return;
+    const tick = () => {
+      setTime(formatTime(s.use24h, s.showSeconds));
+
+      const hhmm = currentHHMM();
+      if (hhmm !== lastAlarmCheck.current) {
+        lastAlarmCheck.current = hhmm;
+        currentAlarms.forEach(alarm => {
+          if (alarm.enabled && !alarm.fired && alarm.time === hhmm) {
+            alarm.fired = true;
+            saveAlarms([...currentAlarms]);
+            alarmListeners.forEach(l => l([...currentAlarms]));
+            toaster.toast({ title: "Alarm", body: alarm.label || `Alarm: ${alarm.time}` });
+          }
+        });
+      }
+    };
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [s.enabled, s.use24h, s.showSeconds]);
+  }, [hidden, s.use24h, s.showSeconds]);
 
-  if (!s.enabled) return null;
+  // Reset fired flags at midnight
+  useEffect(() => {
+    const checkReset = () => {
+      const hhmm = currentHHMM();
+      if (hhmm === "00:00") {
+        const reset = currentAlarms.map(a => ({ ...a, fired: false }));
+        updateAlarms(reset);
+      }
+    };
+    const id = setInterval(checkReset, 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  if (hidden) return null;
 
   const style: CSSProperties = {
     position: "fixed",
@@ -156,7 +244,7 @@ const ClockOverlay: FC = () => {
     color: COLOR_VALUES[s.colorIdx] ?? "#ffffff",
     opacity: s.opacity / 100,
     fontSize: s.fontSize,
-    fontFamily: "'Motiva Sans', sans-serif",
+    fontFamily: FONT_VALUES[s.fontIdx] ?? FONT_VALUES[0],
     fontWeight: "bold",
     pointerEvents: "none",
     textShadow: "1px 1px 3px rgba(0,0,0,0.9)",
@@ -171,11 +259,45 @@ const ClockOverlay: FC = () => {
   );
 };
 
+const AlarmItem: FC<{ alarm: Alarm }> = ({ alarm }) => {
+  return (
+    <PanelSectionRow>
+      <ToggleField
+        label={`${alarm.time} ${alarm.label ? "- " + alarm.label : ""}`}
+        description={alarm.fired ? "Fired today" : undefined}
+        checked={alarm.enabled}
+        onChange={v => {
+          const next = currentAlarms.map(a => a.id === alarm.id ? { ...a, enabled: v, fired: v ? a.fired : false } : a);
+          updateAlarms(next);
+        }}
+      />
+    </PanelSectionRow>
+  );
+};
+
 const Content: FC = () => {
   const s = useSettings();
+  const alarms = useAlarms();
+  const [newTime, setNewTime] = useState("12:00");
+  const [newLabel, setNewLabel] = useState("");
 
   const set = useCallback(<K extends keyof ClockSettings>(key: K, val: ClockSettings[K]) => {
     updateSettings({ ...current, [key]: val });
+  }, []);
+
+  const addAlarm = useCallback(() => {
+    if (!/^\d{2}:\d{2}$/.test(newTime)) return;
+    const alarm: Alarm = { id: Date.now().toString(), time: newTime, label: newLabel, enabled: true, fired: false };
+    updateAlarms([...currentAlarms, alarm]);
+    setNewLabel("");
+  }, [newTime, newLabel]);
+
+  const removeAlarm = useCallback((id: string) => {
+    updateAlarms(currentAlarms.filter(a => a.id !== id));
+  }, []);
+
+  const clearAlarms = useCallback(() => {
+    updateAlarms([]);
   }, []);
 
   return (
@@ -190,6 +312,12 @@ const Content: FC = () => {
         <PanelSectionRow>
           <ToggleField label="Show Seconds" checked={s.showSeconds} onChange={v => set("showSeconds", v)} />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Hide When Menu Open" description="Hide clock when Quick Access Menu is shown" checked={s.hideWhenQAM} onChange={v => set("hideWhenQAM", v)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Only Show In-Game" description="Hide clock when not playing a game" checked={s.onlyInGame} onChange={v => set("onlyInGame", v)} />
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title="Appearance">
@@ -198,6 +326,9 @@ const Content: FC = () => {
         </PanelSectionRow>
         <PanelSectionRow>
           <DropdownItem label="Color" rgOptions={COLORS} selectedOption={s.colorIdx} onChange={o => set("colorIdx", o.data)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem label="Font" rgOptions={FONTS} selectedOption={s.fontIdx} onChange={o => set("fontIdx", o.data)} />
         </PanelSectionRow>
         <PanelSectionRow>
           <SliderField label="Brightness" value={s.opacity} min={10} max={100} step={10} onChange={v => set("opacity", v)} />
@@ -214,6 +345,38 @@ const Content: FC = () => {
         <PanelSectionRow>
           <SliderField label="Y Offset" value={s.offsetY} min={-200} max={200} step={5} onChange={v => set("offsetY", v)} />
         </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="Alarms">
+        {alarms.map(a => (
+          <div key={a.id} style={{ display: "flex", alignItems: "center" }}>
+            <div style={{ flex: 1 }}><AlarmItem alarm={a} /></div>
+            <div
+              style={{ padding: "8px", cursor: "pointer", color: "#ff4444" }}
+              onClick={() => removeAlarm(a.id)}
+            >
+              <FaTrash size={14} />
+            </div>
+          </div>
+        ))}
+        <PanelSectionRow>
+          <TextField label="Time (HH:MM)" value={newTime} onChange={e => setNewTime(e.target.value)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <TextField label="Label (optional)" value={newLabel} onChange={e => setNewLabel(e.target.value)} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={addAlarm}>
+            <FaBell /> Add Alarm
+          </ButtonItem>
+        </PanelSectionRow>
+        {alarms.length > 0 && (
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={clearAlarms}>
+              <FaTrash /> Clear All Alarms
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
       </PanelSection>
     </>
   );
