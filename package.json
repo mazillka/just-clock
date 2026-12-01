@@ -1,6 +1,10 @@
 {
   "name": "just-clock",
   "version": "1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mysteriousHerb/just-clock.git"
+  },
   "description": "An always-visible clock overlay for SteamOS",
   "type": "module",
   "scripts": {
